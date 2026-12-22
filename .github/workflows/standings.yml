@@ -1,0 +1,49 @@
+name: Premier League
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: football-pages
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Prepare renderer
+        run: "python -m pip install --only-binary=:all: -r requirements.txt"
+      - name: Check offline fixtures
+        run: python -m unittest -v test_update
+      - name: Render verified results
+        env:
+          FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+        run: python update.py
+      - name: Copy only the verified PNG
+        run: |
+          mkdir -p _site
+          cp public/board.png _site/board.png
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+  deploy:
+    needs: render
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish board
+        id: deployment
+        uses: actions/deploy-pages@v4
